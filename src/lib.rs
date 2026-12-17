@@ -36,7 +36,7 @@ impl<T: TxEventHandler + Send + Sync + 'static> Indexer for TxIndexer<T> {
             block_timestamp_nanosec: receipt.block_timestamp_nanosec,
             block_height: receipt.block_height,
             receipt_id: receipt.receipt.receipt.receipt_id,
-            transaction_id: transaction.transaction.transaction.hash,
+            transaction_id: transaction.transaction.outcome.execution_outcome.id,
             predecessor_id: receipt.receipt.receipt.predecessor_id.clone(),
             executor_id: receipt
                 .receipt
@@ -61,16 +61,20 @@ impl<T: TxEventHandler + Send + Sync + 'static> Indexer for TxIndexer<T> {
         transaction: &TransactionTree,
         block: &StreamerMessage,
     ) -> Result<(), Self::Error> {
+        // The event has a signed transaction's key, nonce and signature, which external calls don't
+        let Some(signed) = transaction.transaction.transaction.as_signed() else {
+            return Ok(());
+        };
         let transaction_event = TxTransactionEvent {
             block_timestamp_nanosec: block.block.header.timestamp_nanosec as u128,
             block_height: block.block.header.height,
-            transaction_id: transaction.transaction.transaction.hash,
-            signer_id: transaction.transaction.transaction.signer_id.clone(),
-            receiver_id: transaction.transaction.transaction.receiver_id.clone(),
-            public_key: transaction.transaction.transaction.public_key.to_string(),
-            nonce: transaction.transaction.transaction.nonce,
+            transaction_id: signed.hash,
+            signer_id: signed.signer_id.clone(),
+            receiver_id: signed.receiver_id.clone(),
+            public_key: signed.public_key.to_string(),
+            nonce: signed.nonce,
             priority_fee: None,
-            signature: transaction.transaction.transaction.signature.to_string(),
+            signature: signed.signature.to_string(),
         };
         self.0.handle_transaction(transaction_event).await;
         Ok(())
